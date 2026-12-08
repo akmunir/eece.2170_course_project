@@ -23,7 +23,7 @@ LOAD project.o
  *(.vectors)
  .vectors       0x0000000010000100        0x8 startup.o
 
-.text           0x0000000010000108      0x148
+.text           0x0000000010000108      0x220
  *(.text*)
  .text          0x0000000010000108        0x0 boot2.o
  .text          0x0000000010000108        0x0 startup.o
@@ -37,52 +37,52 @@ LOAD project.o
                 0x0000000010000154                clock_init_125mhz
                 0x00000000100001e2                init_iobank0_pads
  .text          0x0000000010000250        0x0 project.o
- .text.project  0x0000000010000250        0x0 project.o
+ .text.project  0x0000000010000250       0xd8 project.o
                 0x0000000010000250                project
  *(.rodata*)
-                0x0000000010000250                __data_load_start = LOADADDR (.data)
+                0x0000000010000328                __data_load_start = LOADADDR (.data)
 
-.glue_7         0x0000000010000250        0x0
- .glue_7        0x0000000010000250        0x0 linker stubs
+.glue_7         0x0000000010000328        0x0
+ .glue_7        0x0000000010000328        0x0 linker stubs
 
-.glue_7t        0x0000000010000250        0x0
- .glue_7t       0x0000000010000250        0x0 linker stubs
+.glue_7t        0x0000000010000328        0x0
+ .glue_7t       0x0000000010000328        0x0 linker stubs
 
-.vfp11_veneer   0x0000000010000250        0x0
- .vfp11_veneer  0x0000000010000250        0x0 linker stubs
+.vfp11_veneer   0x0000000010000328        0x0
+ .vfp11_veneer  0x0000000010000328        0x0 linker stubs
 
-.v4_bx          0x0000000010000250        0x0
- .v4_bx         0x0000000010000250        0x0 linker stubs
+.v4_bx          0x0000000010000328        0x0
+ .v4_bx         0x0000000010000328        0x0 linker stubs
 
-.iplt           0x0000000010000250        0x0
- .iplt          0x0000000010000250        0x0 startup.o
+.iplt           0x0000000010000328        0x0
+ .iplt          0x0000000010000328        0x0 startup.o
 
-.rel.dyn        0x0000000010000250        0x0
- .rel.iplt      0x0000000010000250        0x0 startup.o
+.rel.dyn        0x0000000010000328        0x0
+ .rel.iplt      0x0000000010000328        0x0 startup.o
 
-.data           0x0000000020000000        0x0 load address 0x0000000010000250
+.data           0x0000000020000000       0x48 load address 0x0000000010000328
                 0x0000000020000000                __data_start = .
  *(.data*)
  .data          0x0000000020000000        0x0 boot2.o
  .data          0x0000000020000000        0x0 startup.o
  .data          0x0000000020000000        0x0 main.o
  .data          0x0000000020000000        0x0 init.o
- .data          0x0000000020000000        0x0 project.o
-                0x0000000020000000                __data_end = .
+ .data          0x0000000020000000       0x48 project.o
+                0x0000000020000048                __data_end = .
 
-.igot.plt       0x0000000020000000        0x0 load address 0x0000000010000250
- .igot.plt      0x0000000020000000        0x0 startup.o
+.igot.plt       0x0000000020000048        0x0 load address 0x0000000010000370
+ .igot.plt      0x0000000020000048        0x0 startup.o
 
-.bss            0x0000000020000000        0x0 load address 0x0000000010000250
-                0x0000000020000000                __bss_start = .
+.bss            0x0000000020000048        0x0 load address 0x0000000010000370
+                0x0000000020000048                __bss_start = .
  *(.bss*)
- .bss           0x0000000020000000        0x0 boot2.o
- .bss           0x0000000020000000        0x0 startup.o
- .bss           0x0000000020000000        0x0 main.o
- .bss           0x0000000020000000        0x0 init.o
- .bss           0x0000000020000000        0x0 project.o
+ .bss           0x0000000020000048        0x0 boot2.o
+ .bss           0x0000000020000048        0x0 startup.o
+ .bss           0x0000000020000048        0x0 main.o
+ .bss           0x0000000020000048        0x0 init.o
+ .bss           0x0000000020000048        0x0 project.o
  *(COMMON)
-                0x0000000020000000                __bss_end = .
+                0x0000000020000048                __bss_end = .
 OUTPUT(firmware.elf elf32-littlearm)
 LOAD linker stubs
 
