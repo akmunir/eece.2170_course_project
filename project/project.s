@@ -23,6 +23,34 @@
 	digit8Disp2: .word 0x04701C00
 	digit9Disp2: .word 0x04700C00
 
+	mapping_table_disp1:
+		.word 0x0, digit0Disp1
+		.word 0x1, digit1Disp1
+		.word 0x2, digit2Disp1
+		.word 0x3, digit3Disp1
+		.word 0x4, digit4Disp1
+		.word 0x5, digit5Disp1
+		.word 0x6, digit6Disp1
+		.word 0x7, digit7Disp1
+		.word 0x8, digit8Disp1
+		.word 0x9, digit9Disp1
+
+	//each digit is already mapped to the right number since offesetting starts at 0
+	mapping_table_disp2:
+		.word digit0Disp2
+		.word digit1Disp2
+		.word digit2Disp2
+		.word digit3Disp2
+		.word digit4Disp2
+		.word digit5Disp2
+		.word digit6Disp2
+		.word digit7Disp2
+		.word digit8Disp2
+		.word digit9Disp2
+
+	mapping_table_count: .word 10
+
+
 
 	current_distance_reading: .word 0x0
 	time_start: .word 0x0
@@ -231,8 +259,6 @@ project:
 	add	r1, r2
 	str	r0, [r1]
 
-	cpsie	i			// unmask global interrupts
-
 
 
 main_loop:
@@ -293,25 +319,44 @@ display_distance:
 	ldr r0, =current_distance_reading
 	ldr r1, [r0]
 	cmp r1, #9
-	bhi finish          // unsigned > 9: prevents negative values indexing out of bounds
+	bhi finish   //checks if the distance reader is 2 digits
 
 display_single_digit:
 	ldr r4, =0xd0000018 // GPIO_OUT_CLR (Display 1 ON)
 	ldr r2, =digit0Disp1
 	ldr r3, [r2]
 	str r3, [r4]
-	b check_digit
+	// r1 holds the parameter which is the distance digit to find
+	bl find_digit_disp1
 
 finish:
 	pop {r0-r4}
 	bx lr
 
+// use a for loop to find the appropriate bit mask to turn on the number in the parameter
+find_digit_disp1:
+	push {r2, r3, r4, r5, lr}
+	movs r2, #0
+	ldr r3, =mapping_table_disp1
+	loop_condition:
+		cmp r2, #10 //10 digits to check
+		bge loop_end
+		cmp r1, r2 //check if digit is equal to current loop index
+		bne next
+		ldr r4, [r3, r2] // get the digit based on what loop index is
+		ldr r4, [r4]
+		beq found_digit
+		next:
+			adds r2, r2, #1
+	done:
+		pop {r2, r3, r4, r5, pc}
+		bx lr           
 
-check_digit:
-
-	b finish            @ Pop {r0-r4} and return cleanly
-
-
+//parameter is r4 from find_digit_disp1
+found_digit:
+	ldr r3, =0xd0000018
+	str r4, [r3]
+	b done
 
 
 delay_50_ms:
