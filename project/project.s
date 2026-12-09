@@ -9,6 +9,7 @@
 	digit6Disp1: .word 0x000EE000
 	digit7Disp1: .word 0x00032000
 	digit8Disp1: .word 0x000FE000
+	digit9Disp1: .word 0x000F6000
 
 	//digits for display 2
 	digit0Disp2: .word 0x00701C00
@@ -20,6 +21,8 @@
 	digit6Disp2: .word 0x04601C00
 	digit7Disp2: .word 0x00300400
 	digit8Disp2: .word 0x04701C00
+	digit9Disp2: .word 0x04700C00
+
 
 	current_distance_reading: .word 0x0
 	time_start: .word 0x0
@@ -99,6 +102,15 @@ _vector_table_start:
 	.section .text.project, "ax", %progbits
 	.thumb_func
 project:
+
+	// since the vector table is not at the default boot address
+	// set the vector table offset register
+	ldr	r2, =0xe0000000		// PPB_BASE (cortex0 base address)
+	ldr	r1, =0xed08 		// VTOR	(vector table offset register)
+	add 	r2, r1
+	ldr	r1, =_vector_table_start
+	str	r1, [r2]
+	
 //gpio ctrl definitions for seven segment display 1
 	.equ GPIO_15_CTRL, 0x4001407c 	// E
 	.equ GPIO_14_CTRL, 0x40014074 	// D
@@ -182,6 +194,18 @@ project:
 	ldr r0, =GPIO_2_CTRL
 	str r1, [r0]
 
+	//enable all seven segment led outputs
+
+	ldr r0, =digit8Disp1
+	ldr r0, [r0]
+	ldr r1, =digit8Disp2
+	ldr r1, [r1]
+	orrs r0, r0, r1
+	ldr r2, =0xd0000014 //GPIO_OUT_SET
+	str r0, [r2]
+	ldr r2, =0xd0000024
+	str r0, [r2]
+
 // point VTOR to this file's vector table
 	ldr	r0, =0xe000ed08		// PPB_VTOR
 	ldr	r1, =_vector_table_start
@@ -219,7 +243,9 @@ main_loop:
 	bne pulse_in
 	continue:
 		bl calculate_distance
-		bl delay_1_second
+		bl delay_50_ms
+		bl display_distance
+		//bl show_digits
 	b main_loop
 
 
@@ -230,7 +256,7 @@ calculate_distance:
 	ldr r1, [r1]
 	ldr r5, =343
 	muls r1, r5
-	ldr r2, =0xd0000060
+	ldr r2, =0xd0000060 // divisor 
 	str r1, [r2]
 	ldr r3, =0xd0000064
 	ldr  r4, =20000
@@ -252,32 +278,46 @@ calculate_distance:
 	bx lr
 
 	
+display_distance:
+	push {r0, r1, r2, r3, r4}
 
-
-show_digits:
-	push {r0, r1, r2, r3, lr}
-	ldr r2, [r0]
-	ldr r3, [r1]
+	// turn all segments on both displays OFF
+	ldr r2, =digit8Disp1
+	ldr r2, [r2]
+	ldr r3, =digit8Disp2
+	ldr r3, [r3]
 	orrs r2, r2, r3
+	ldr r4, =0xd0000014 // GPIO_OUT_SET
+	str r2, [r4]
 
-	ldr r0, =digit8Disp1
-	ldr r0, [r0]
-	ldr r1, =digit8Disp2
-	ldr r1, [r1]
-	orrs r0, r0, r1
+	ldr r0, =current_distance_reading
+	ldr r1, [r0]
+	cmp r1, #9
+	bhi finish          // unsigned > 9: prevents negative values indexing out of bounds
 
-	ldr r3, =0xd0000024 // GPIO_OE_SET
-	str r0, [r3]
-	ldr r3, =0xd0000014 // GPIO_OUT_SET (all segments off)
-	str r0, [r3]
-	ldr r3, =0xd0000018 // GPIO_OUT_CLR (target digit on)
-	str r2, [r3]
-	pop {r0, r1, r2, r3, pc}
+display_single_digit:
+	ldr r4, =0xd0000018 // GPIO_OUT_CLR (Display 1 ON)
+	ldr r2, =digit0Disp1
+	ldr r3, [r2]
+	str r3, [r4]
+	b check_digit
 
-delay_1_second:
+finish:
+	pop {r0-r4}
+	bx lr
+
+
+check_digit:
+
+	b finish            @ Pop {r0-r4} and return cleanly
+
+
+
+
+delay_50_ms:
 	push {r0, r1, r2, r3}
 	ldr r1, =0x40054028 // timerawl
-	ldr	r0, =#1000000          		// delay for 1 second
+	ldr	r0, =#50000          		// delay for 1 second
 	ldr r2, [r1, #0]
 	
 delay_loop2:
@@ -325,7 +365,7 @@ pulse_in:
 	str r3, [r2] //store the time that echo goes high
 	ldr r0, =digit1Disp1
 	ldr r1, =digit1Disp2
-	bl show_digits
+	//bl show_digits
 	b continue
 
 wait_for_echo_high:
@@ -354,7 +394,7 @@ echo_timeout:
 	str r1, [r0]
 	ldr r0, =digit0Disp1
 	ldr r1, =digit0Disp2
-	bl show_digits
+	//bl show_digits
 	b continue
 
 echo_found:
@@ -386,7 +426,7 @@ io_irq_bank0_handler:
 
 	ldr r0, =digit2Disp1
 	ldr r1, =digit2Disp2
-	bl show_digits
+	//bl show_digits
 	pop {r4, pc}
 
 
