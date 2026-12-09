@@ -21,6 +21,7 @@
 	digit7Disp2: .word 0x00300400
 	digit8Disp2: .word 0x04701C00
 
+	current_distance_reading: .word 0x0
 	time_start: .word 0x0
 	elapsed_time: .word 0x0
 	distance: .word 0x0
@@ -118,7 +119,7 @@ project:
 	.equ GPIO_26_CTRL, 0x400140d4 	// G
 
 // gpio ctrl definitions for hc-sr04 
-	.equ GPIO_27_CTRL, 0x400140dc //echo
+	.equ GPIO_2_CTRL, 0x40014014 //echo
 	.equ GPIO_9_CTRL, 0x4001404c //trig
 
 // gpio ctrl definition for piezo buzzer
@@ -178,27 +179,35 @@ project:
 	lsls r2, #9
 	str r2, [r0]
 
-	ldr r0, =GPIO_27_CTRL
+	ldr r0, =GPIO_2_CTRL
 	str r1, [r0]
 
-// enable IRQ13 (clear then set)
+// point VTOR to this file's vector table
+	ldr	r0, =0xe000ed08		// PPB_VTOR
+	ldr	r1, =_vector_table_start
+	str	r1, [r0]
+
+// clear any stale edge in INTR0, then enable GPIO2_EDGE_LOW in PROC0_INTE0
+	ldr	r0, =0x40014000		// IO_BANK0
+	movs	r1, #1
+	lsls	r1, #10			// GPIO2_EDGE_LOW: bit 10
+	ldr	r2, =0x0f0		// INTR0 (WC)
+	str	r1, [r0, r2]
+	ldr	r2, =0x100		// PROC0_INTE0
+	str	r1, [r0, r2]
+
+// enable IRQ13 (clear pending then set enable)
 	movs	r0, #1			// IO_IRQ_BANK0 is IRQ13 (bit 13)
 	lsls	r0, #13
 	ldr	r2, =0xe0000000		// PPB_BASE
-	ldr	r1, =0xe280 		// NVIC_ICPR (Interrupt Clear-Pending Register)
+	ldr	r1, =0xe280		// NVIC_ICPR
 	add	r1, r2
-	str	r0, [r1]		// clear
-	ldr	r1, =0xe100 		// NVIC_ISER (Interrupt Set-Enable Register)
+	str	r0, [r1]
+	ldr	r1, =0xe100		// NVIC_ISER
 	add	r1, r2
-	str	r0, [r1]		// enable
+	str	r0, [r1]
 
-// set GPIO27_EDGE_LOW in IO_BANK0:PROC0_INTE1 (0x40014000 : 0xXXX)
-	ldr	r0, =0x40014000		// IO_BANK0
-	ldr	r1, =0x10c			// INTR3 Register
-	add	r0, r1
-	movs	r1, #1
-	lsls	r1, #14 	// GPIO27_EDGE_LOW: bit 14
-	str	r1, [r0, #0]
+	cpsie	i			// unmask global interrupts
 
 
 
@@ -209,39 +218,61 @@ main_loop:
 	cmp r1, r2
 	bne pulse_in
 	continue:
-		bl set_segments
+		bl calculate_distance
+		bl delay_1_second
 	b main_loop
 
 
+calculate_distance:
+	push {r0, r1, r2, r3, r4, r5}
+	ldr r0, =current_distance_reading
+	ldr r1, =elapsed_time
+	ldr r1, [r1]
+	ldr r5, =343
+	muls r1, r5
+	ldr r2, =0xd0000060
+	str r1, [r2]
+	ldr r3, =0xd0000064
+	ldr  r4, =20000
+	str r4, [r3]
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	ldr r1, =0xd0000070
+	ldr r1, [r1]
+	str r1, [r0]
 
-set_segments:
-	push {lr}
-	ldr r0, =0xD0000024
-	ldr r1, =digit8Disp1
+	pop {r0-r5}
+	bx lr
+
+	
+
+
+show_digits:
+	push {r0, r1, r2, r3, lr}
+	ldr r2, [r0]
+	ldr r3, [r1]
+	orrs r2, r2, r3
+
+	ldr r0, =digit8Disp1
+	ldr r0, [r0]
+	ldr r1, =digit8Disp2
 	ldr r1, [r1]
-	ldr r2, =digit8Disp2
-	ldr r2, [r2]
-	orrs r1, r1, r2
-	str r1, [r0]
-	ldr r0, =0xD0000014
-	str r1, [r0]
-	ldr r1, =digit0Disp1
-	ldr r1, [r1]
-	ldr r2, =digit0Disp2
-	ldr r2, [r2]
-	orrs r1, r1, r2
-	ldr r2, =0xd0000018
-	str r1, [r2]
-	bl delay_1_second
-	ldr r1, =digit8Disp1
-	ldr r1, [r1]
-	ldr r2, =digit8Disp2
-	ldr r2, [r2]
-	orrs r1, r1, r2
-	ldr r2, =0xd0000018
-	str r1, [r2]
-	bl delay_1_second
-	pop {pc}
+	orrs r0, r0, r1
+
+	ldr r3, =0xd0000024 // GPIO_OE_SET
+	str r0, [r3]
+	ldr r3, =0xd0000014 // GPIO_OUT_SET (all segments off)
+	str r0, [r3]
+	ldr r3, =0xd0000018 // GPIO_OUT_CLR (target digit on)
+	str r2, [r3]
+	pop {r0, r1, r2, r3, pc}
 
 delay_1_second:
 	push {r0, r1, r2, r3}
@@ -257,10 +288,10 @@ delay_loop2:
 	pop	{r0-r3}
 	bx	lr
 
-delay10_microseconds:
+delay15_microseconds:
 	push {r0, r1, r2, r3}
 	ldr r1, =0x40054028 // timerawl
-	ldr	r0, =#10		// delay for 10 microsecnds
+	ldr	r0, =#15		// delay for 15 microsecnds
 	ldr r2, [r1, #0]
 	
 delay_loop:
@@ -280,7 +311,7 @@ pulse_in:
 	movs r1, #1 
 	lsls r1, #9
 	str r1, [r0]
-	bl delay10_microseconds // delay 10 microseconds to allow pulse to be send out, change to alarm implementation later
+	bl delay15_microseconds // delay 15 microseconds to allow pulse to be send out, change to alarm implementation later
 	//set trig pin to low
 	ldr r0, =0xd0000018 // GPIO_OUT_CLR
 	str r1, [r0]
@@ -292,14 +323,16 @@ pulse_in:
 	ldr r2, =time_start 
 	ldr r3, [r0]
 	str r3, [r2] //store the time that echo goes high
-
+	ldr r0, =digit1Disp1
+	ldr r1, =digit1Disp2
+	bl show_digits
 	b continue
 
 wait_for_echo_high:
 	push {r4, r5}
 	ldr r0, =0xd0000004
 	movs r2, #1
-	lsls r2, #27
+	lsls r2, #2
 	ldr r3, =0x40054028 // timerawl
 	ldr r4, [r3]        // start_time
 	ldr r5, =10000      // 10 ms timeout
@@ -319,6 +352,9 @@ echo_timeout:
 	ldr r0, =pulse_active
 	movs r1, #0
 	str r1, [r0]
+	ldr r0, =digit0Disp1
+	ldr r1, =digit0Disp2
+	bl show_digits
 	b continue
 
 echo_found:
@@ -342,12 +378,15 @@ io_irq_bank0_handler:
 
 	// clear echo interrupt
 	ldr     r0, =0x40014000         // IO_BANK0
-    ldr     r1, =0x0fc	// INTR3 (raw interrupt)
+    ldr     r1, =0x0f0	// INTR0 (raw interrupt)
     add     r0, r1
     movs    r1, #1
-    lsls    r1, r1, #14      	// GPIO27_EDGE_LOW: bit 14
+    lsls    r1, r1, #10     	// GPIO2_EDGE_LOW: bit 10
     str     r1, [r0, #0]		// WC (write clear)
-	
+
+	ldr r0, =digit2Disp1
+	ldr r1, =digit2Disp2
+	bl show_digits
 	pop {r4, pc}
 
 
