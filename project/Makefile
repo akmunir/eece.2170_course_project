@@ -5,10 +5,10 @@ OBJS = boot2.o startup.o main.o init.o project.o
 all: $(TARGET).elf
 
 %.o: %.s
-	arm-none-eabi-as -mcpu=$(CPU) -mthumb -o $@ $<
+	arm-none-eabi-as -g -mcpu=$(CPU) -mthumb -o $@ $<
 
 %.o: %.S
-	arm-none-eabi-gcc -x assembler-with-cpp -mcpu=$(CPU) -mthumb -c -o $@ $<
+	arm-none-eabi-gcc -g -x assembler-with-cpp -mcpu=$(CPU) -mthumb -c -o $@ $<
 
 $(TARGET).elf: $(OBJS) linker.ld
 	arm-none-eabi-gcc -nostdlib -nostartfiles -T linker.ld \
