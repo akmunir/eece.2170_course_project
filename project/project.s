@@ -1,5 +1,5 @@
 .data
-	//digits for display 1
+	//digits 0-9 for display 1
 	digit0Disp1: .word 0x0007E000
 	digit1Disp1: .word 0x00012000
 	digit2Disp1: .word 0x000BC000
@@ -11,7 +11,7 @@
 	digit8Disp1: .word 0x000FE000
 	digit9Disp1: .word 0x000F6000
 
-	//digits for display 2
+	//digits 0-9 for display 2
 	digit0Disp2: .word 0x00701C00
 	digit1Disp2: .word 0x00100400
 	digit2Disp2: .word 0x04301800
@@ -23,6 +23,7 @@
 	digit8Disp2: .word 0x04701C00
 	digit9Disp2: .word 0x04700C00
 
+	//each digit is already mapped to the right number since index starts at 0
 	mapping_table_disp1:
 		.word digit0Disp1
 		.word digit1Disp1
@@ -35,7 +36,7 @@
 		.word digit8Disp1
 		.word digit9Disp1
 
-	//each digit is already mapped to the right number since offesetting starts at 0
+	//each digit is already mapped to the right number since index starts at 0
 	mapping_table_disp2:
 		.word digit0Disp2
 		.word digit1Disp2
@@ -48,16 +49,15 @@
 		.word digit8Disp2
 		.word digit9Disp2
 
-	digit1: .word 0x0
-	digit2: .word 0x0
+	digit1: .word 0x0	//stores the first digit for distance reading
+	digit2: .word 0x0	// stores the second digit for distance readings
 
 
 
-	current_distance_reading: .word 0x0
-	time_start: .word 0x0
-	elapsed_time: .word 0x0
-	distance: .word 0x0
-	pulse_active: .word 0x0
+	current_distance_reading: .word 0x0 //stores the current distance reading obtained from current pulse
+	time_start: .word 0x0	//stores the start point for measuring elapsed time
+	elapsed_time: .word 0x0	//stores elapsed time for pulse to echo and be received
+	pulse_active: .word 0x0	//boolean flag that represents if there is currently a pulse active that has not been recieved yet
 
 
 
@@ -65,7 +65,9 @@
 	.cpu cortex-m0plus
 	.thumb
         
-	
+	/*
+	Vector table taken from HW6 template code
+	 */
 	.section .vectors, "a"
 	.align 8
 	.global _vector_table_start
@@ -131,7 +133,9 @@ _vector_table_start:
 	.section .text.project, "ax", %progbits
 	.thumb_func
 project:
-
+	/*
+	Taken from HW6 template
+	 */
 	// since the vector table is not at the default boot address
 	// set the vector table offset register
 	ldr	r2, =0xe0000000		// PPB_BASE (cortex0 base address)
@@ -140,7 +144,7 @@ project:
 	ldr	r1, =_vector_table_start
 	str	r1, [r2]
 	
-//gpio ctrl definitions for seven segment display 1
+// GPIO ctrl definitions for seven segment display 1
 	.equ GPIO_15_CTRL, 0x4001407c 	// E
 	.equ GPIO_14_CTRL, 0x40014074 	// D
 	.equ GPIO_13_CTRL, 0x4001406c 	// C
@@ -149,7 +153,7 @@ project:
 	.equ GPIO_18_CTRL, 0x40014094 	// F
 	.equ GPIO_19_CTRL, 0x4001409c 	// G
 
-//gpio ctrl definitions for seven segment display 1
+// GPIO ctrl definitions for seven segment display 1
 
 	.equ GPIO_12_CTRL, 0x40014064 	// E
 	.equ GPIO_11_CTRL, 0x4001405c 	// D
@@ -223,13 +227,13 @@ project:
 	ldr r0, =GPIO_2_CTRL
 	str r1, [r0]
 
-	ldr r0, =GPIO_8_CTRL        // 0x40014044
+	ldr r0, =GPIO_8_CTRL        
 	movs r1, #5                 // Func5 = SIO
 	str r1, [r0]
 
 	ldr r0, =0xd0000024         // GPIO_OE_SET
 	movs r1, #1
-	lsls r1, r1, #8             // GP8
+	lsls r1, r1, #8             // GPIO 8 for buzzer
 	str r1, [r0]
 
 	//enable all seven segment led outputs
@@ -244,10 +248,6 @@ project:
 	ldr r2, =0xd0000024
 	str r0, [r2]
 
-// point VTOR to this file's vector table
-	ldr	r0, =0xe000ed08		// PPB_VTOR
-	ldr	r1, =_vector_table_start
-	str	r1, [r0]
 
 // clear any stale edge in INTR0, then enable GPIO2_EDGE_LOW in PROC0_INTE0
 	ldr	r0, =0x40014000		// IO_BANK0
@@ -287,32 +287,33 @@ main_loop:
 		ldr r0, [r0]		  // load current_distance_reading value to r0
 		cmp r0, #10           //compares distance vlaue to 10 
 		bgt dont_beep		  // branch to dont_beep if r0 is > 10
-		bl beep               // branches to beep if r0 < 10
+		bl beep               // branches to beep if r0 <= 10
 	dont_beep:
 	b main_loop
 
 //sound the buzzer using a 1000 Hz square wave with 50# duty cycle using delay instead of pwm
 beep:
 	push {r0, r1, r2, r3, r4, r5, lr}
-	ldr r4, =0xd000001c         // GPIO_OUT_XOR to
+	ldr r4, =0xd000001c         // GPIO_OUT_XOR 
 	movs r5, #1
 	lsls r5, r5, #8             // mask for bit 8 which the buzzer is connected to
-	movs r0, #200               
+	movs r0, #200             // determines how long the beep loop runs for, how long the buzzer is active
 beep_loop:
 	str r5, [r4]                // toggle buzzer
-	bl delay_500_us
+	bl delay_500_us				// branch to 500 us delay
 	subs r0, r0, #1
 	bne beep_loop
 
-	ldr r4, =0xd0000018         // GPIO_OUT_CLR (leave pin LOW)
-	str r5, [r4]
+	ldr r4, =0xd0000018         // GPIO_OUT_CLR 
+	str r5, [r4]				// end with buzzer off
 	pop {r0-r5, pc}
 
+// waits for 500 us and leaves buzzer on/off based on GPIO_OUT_XOR to create 50% duty cycle
 delay_500_us:
 	push {r0, r1, r2, r3}
 	ldr r1, =0x40054028         // timerawl
-	ldr r0, =500             //500 microseconds is 50% percent of period
-	ldr r2, [r1, #0]
+	ldr r0, =500             //500 us is 50% percent of period
+	ldr r2, [r1]			// load current time in r2
 delay_500_loop:
 	ldr r3, [r1, #0]
 	subs r3, r3, r2
@@ -323,9 +324,9 @@ delay_500_loop:
 
 calculate_distance:
 	push {r0, r1, r2, r3, r4, r5, lr}
-	ldr r0, =current_distance_reading
-	ldr r1, =elapsed_time
-	ldr r1, [r1]
+	ldr r0, =current_distance_reading	//load address of current_distance_reading in r0
+	ldr r1, =elapsed_time				// load address of elapse_time in r1
+	ldr r1, [r1]						//load value of elapsed_time in r1
 	ldr r5, =343
 	muls r1, r5
 	ldr r2, =0xd0000060 // divisor 
