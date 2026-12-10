@@ -223,6 +223,15 @@ project:
 	ldr r0, =GPIO_2_CTRL
 	str r1, [r0]
 
+	ldr r0, =GPIO_8_CTRL        // 0x40014044
+	movs r1, #5                 // Func5 = SIO
+	str r1, [r0]
+
+	ldr r0, =0xd0000024         // GPIO_OE_SET
+	movs r1, #1
+	lsls r1, r1, #8             // GP8
+	str r1, [r0]
+
 	//enable all seven segment led outputs
 
 	ldr r0, =digit8Disp1
@@ -261,20 +270,56 @@ project:
 	str	r0, [r1]
 
 
-//looping branch to continously sample the ultrasonic sensor, calculate distance, and display current distance reading
+//looping branch to continously sample the ultrasonic sensor, calculate distance,
+// display current distance reading and sound the buzzer conditionally
 main_loop:
-	ldr r0, =pulse_active
-	ldr r1, [r0]
-	movs r2, #1
-	cmp r1, r2
-	bne pulse_in
+	ldr r0, =pulse_active	//loads address of pulse_active from memory
+	ldr r1, [r0] 			// stores the value of pulse_active, treated as a boolean
+	movs r2, #1     
+	cmp r1, r2     			 //checks if pulse_active is equal to 1
+	beq continue       		// branches to continue if pulse_active is 1
+	b pulse_in				// if 0, no active pulse so a new pulse needs to be sent
 	continue:
-		bl calculate_distance
-		bl display_distance
-		bl delay_200_ms
-		//bl show_digits
+		bl delay_200_ms 	// delay to reduce the rate at which the displays update
+		bl calculate_distance // branches to calculate_distance
+		bl display_distance   // branches display_distance
+		ldr r0, =current_distance_reading	//loads current_distance_reading address from memory
+		ldr r0, [r0]		  // load current_distance_reading value to r0
+		cmp r0, #10           //compares distance vlaue to 10 
+		bgt dont_beep		  // branch to dont_beep if r0 is > 10
+		bl beep               // branches to beep if r0 < 10
+	dont_beep:
 	b main_loop
 
+//sound the buzzer using a 1000 Hz square wave with 50# duty cycle using delay instead of pwm
+beep:
+	push {r0, r1, r2, r3, r4, r5, lr}
+	ldr r4, =0xd000001c         // GPIO_OUT_XOR to
+	movs r5, #1
+	lsls r5, r5, #8             // mask for bit 8 which the buzzer is connected to
+	movs r0, #200               
+beep_loop:
+	str r5, [r4]                // toggle buzzer
+	bl delay_500_us
+	subs r0, r0, #1
+	bne beep_loop
+
+	ldr r4, =0xd0000018         // GPIO_OUT_CLR (leave pin LOW)
+	str r5, [r4]
+	pop {r0-r5, pc}
+
+delay_500_us:
+	push {r0, r1, r2, r3}
+	ldr r1, =0x40054028         // timerawl
+	ldr r0, =500             //500 microseconds is 50% percent of period
+	ldr r2, [r1, #0]
+delay_500_loop:
+	ldr r3, [r1, #0]
+	subs r3, r3, r2
+	cmp r3, r0
+	ble delay_500_loop
+	pop {r0-r3}
+	bx lr
 
 calculate_distance:
 	push {r0, r1, r2, r3, r4, r5, lr}
@@ -313,7 +358,7 @@ display_distance:
 	ldr r0, =current_distance_reading
 	ldr r1, [r0]
 	cmp r1, #9
-	bhi calculate_digits  //checks if the distance reader is 2 digits
+	bgt calculate_digits  //checks if the distance reader is 2 digits
 	display_display2_digit:
 		ldr r4, =0xd0000018 // GPIO_OUT_CLR (Display 1 ON)
 		ldr r2, =digit0Disp1
@@ -476,7 +521,7 @@ wait_loop:
 	ldr r1, [r3]        // read current time
 	subs r1, r1, r4     // elapsed = current - start_time
 	cmp r1, r5
-	blo wait_loop
+	ble wait_loop
 	movs r0, #0         // timed out
 	pop {r4, r5}
 	bx lr

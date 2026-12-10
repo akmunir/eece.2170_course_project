@@ -26,7 +26,7 @@ LOAD project.o
  .vectors       0x0000000010000200       0xa8 project.o
                 0x0000000010000200                _vector_table_start
 
-.text           0x00000000100002a8      0x45c
+.text           0x00000000100002a8      0x4b4
  *(.text*)
  .text          0x00000000100002a8        0x0 boot2.o
  .text          0x00000000100002a8        0x0 startup.o
@@ -40,30 +40,30 @@ LOAD project.o
                 0x00000000100002f4                clock_init_125mhz
                 0x0000000010000382                init_iobank0_pads
  .text          0x00000000100003f0        0x0 project.o
- .text.project  0x00000000100003f0      0x314 project.o
+ .text.project  0x00000000100003f0      0x36c project.o
                 0x00000000100003f0                project
  *(.rodata*)
-                0x0000000010000704                __data_load_start = LOADADDR (.data)
+                0x000000001000075c                __data_load_start = LOADADDR (.data)
 
-.glue_7         0x0000000010000704        0x0
- .glue_7        0x0000000010000704        0x0 linker stubs
+.glue_7         0x000000001000075c        0x0
+ .glue_7        0x000000001000075c        0x0 linker stubs
 
-.glue_7t        0x0000000010000704        0x0
- .glue_7t       0x0000000010000704        0x0 linker stubs
+.glue_7t        0x000000001000075c        0x0
+ .glue_7t       0x000000001000075c        0x0 linker stubs
 
-.vfp11_veneer   0x0000000010000704        0x0
- .vfp11_veneer  0x0000000010000704        0x0 linker stubs
+.vfp11_veneer   0x000000001000075c        0x0
+ .vfp11_veneer  0x000000001000075c        0x0 linker stubs
 
-.v4_bx          0x0000000010000704        0x0
- .v4_bx         0x0000000010000704        0x0 linker stubs
+.v4_bx          0x000000001000075c        0x0
+ .v4_bx         0x000000001000075c        0x0 linker stubs
 
-.iplt           0x0000000010000704        0x0
- .iplt          0x0000000010000704        0x0 startup.o
+.iplt           0x000000001000075c        0x0
+ .iplt          0x000000001000075c        0x0 startup.o
 
-.rel.dyn        0x0000000010000704        0x0
- .rel.iplt      0x0000000010000704        0x0 startup.o
+.rel.dyn        0x000000001000075c        0x0
+ .rel.iplt      0x000000001000075c        0x0 startup.o
 
-.data           0x0000000020000000       0xbc load address 0x0000000010000704
+.data           0x0000000020000000       0xbc load address 0x000000001000075c
                 0x0000000020000000                __data_start = .
  *(.data*)
  .data          0x0000000020000000        0x0 boot2.o
@@ -73,10 +73,10 @@ LOAD project.o
  .data          0x0000000020000000       0xbc project.o
                 0x00000000200000bc                __data_end = .
 
-.igot.plt       0x00000000200000bc        0x0 load address 0x00000000100007c0
+.igot.plt       0x00000000200000bc        0x0 load address 0x0000000010000818
  .igot.plt      0x00000000200000bc        0x0 startup.o
 
-.bss            0x00000000200000bc        0x0 load address 0x00000000100007c0
+.bss            0x00000000200000bc        0x0 load address 0x0000000010000818
                 0x00000000200000bc                __bss_start = .
  *(.bss*)
  .bss           0x00000000200000bc        0x0 boot2.o
@@ -102,11 +102,11 @@ LOAD linker stubs
  .ARM.attributes
                 0x0000000000000088       0x22 project.o
 
-.debug_line     0x0000000000000000      0x2d2
+.debug_line     0x0000000000000000      0x300
  .debug_line    0x0000000000000000       0x55 startup.o
  .debug_line    0x0000000000000055       0x38 main.o
  .debug_line    0x000000000000008d       0xa8 init.o
- .debug_line    0x0000000000000135      0x19d project.o
+ .debug_line    0x0000000000000135      0x1cb project.o
 
 .debug_info     0x0000000000000000       0x98
  .debug_info    0x0000000000000000       0x26 startup.o
