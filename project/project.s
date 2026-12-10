@@ -24,16 +24,16 @@
 	digit9Disp2: .word 0x04700C00
 
 	mapping_table_disp1:
-		.word 0x0, digit0Disp1
-		.word 0x1, digit1Disp1
-		.word 0x2, digit2Disp1
-		.word 0x3, digit3Disp1
-		.word 0x4, digit4Disp1
-		.word 0x5, digit5Disp1
-		.word 0x6, digit6Disp1
-		.word 0x7, digit7Disp1
-		.word 0x8, digit8Disp1
-		.word 0x9, digit9Disp1
+		.word digit0Disp1
+		.word digit1Disp1
+		.word digit2Disp1
+		.word digit3Disp1
+		.word digit4Disp1
+		.word digit5Disp1
+		.word digit6Disp1
+		.word digit7Disp1
+		.word digit8Disp1
+		.word digit9Disp1
 
 	//each digit is already mapped to the right number since offesetting starts at 0
 	mapping_table_disp2:
@@ -48,7 +48,8 @@
 		.word digit8Disp2
 		.word digit9Disp2
 
-	mapping_table_count: .word 10
+	digit1: .word 0x0
+	digit2: .word 0x0
 
 
 
@@ -260,7 +261,7 @@ project:
 	str	r0, [r1]
 
 
-
+//looping branch to continously sample the ultrasonic sensor, calculate distance, and display current distance reading
 main_loop:
 	ldr r0, =pulse_active
 	ldr r1, [r0]
@@ -269,14 +270,14 @@ main_loop:
 	bne pulse_in
 	continue:
 		bl calculate_distance
-		bl delay_50_ms
 		bl display_distance
+		bl delay_200_ms
 		//bl show_digits
 	b main_loop
 
 
 calculate_distance:
-	push {r0, r1, r2, r3, r4, r5}
+	push {r0, r1, r2, r3, r4, r5, lr}
 	ldr r0, =current_distance_reading
 	ldr r1, =elapsed_time
 	ldr r1, [r1]
@@ -284,28 +285,21 @@ calculate_distance:
 	muls r1, r5
 	ldr r2, =0xd0000060 // divisor 
 	str r1, [r2]
-	ldr r3, =0xd0000064
+	ldr r3, =0xd0000064 // dividend
 	ldr  r4, =20000
 	str r4, [r3]
-	nop
-	nop
-	nop
-	nop
-	nop
-	nop
-	nop
-	nop
-	nop
-	ldr r1, =0xd0000070
+	// wait 8 clock cycles for division to be performed
+	bl wait_8_cycles
+	ldr r1, =0xd0000070 //quiotient
 	ldr r1, [r1]
 	str r1, [r0]
 
-	pop {r0-r5}
+	pop {r0-r5, pc}
 	bx lr
 
 	
 display_distance:
-	push {r0, r1, r2, r3, r4}
+	push {r0, r1, r2, r3, r4, lr}
 
 	// turn all segments on both displays OFF
 	ldr r2, =digit8Disp1
@@ -319,50 +313,104 @@ display_distance:
 	ldr r0, =current_distance_reading
 	ldr r1, [r0]
 	cmp r1, #9
-	bhi finish   //checks if the distance reader is 2 digits
+	bhi calculate_digits  //checks if the distance reader is 2 digits
+	display_display2_digit:
+		ldr r4, =0xd0000018 // GPIO_OUT_CLR (Display 1 ON)
+		ldr r2, =digit0Disp1
+		ldr r3, [r2]
+		str r3, [r4]
+		// r1 holds the parameter which is the distance digit to find
+		bl find_digit_disp2
+	finish:
+		pop {r0-r4, pc}
+		bx lr
 
-display_single_digit:
-	ldr r4, =0xd0000018 // GPIO_OUT_CLR (Display 1 ON)
-	ldr r2, =digit0Disp1
-	ldr r3, [r2]
-	str r3, [r4]
-	// r1 holds the parameter which is the distance digit to find
+//divide the distance reading by 10 to get two digits. the quotient is the first digit, and the remainder is the second digit
+calculate_digits:
+	ldr r0, =current_distance_reading 	// gets the address of current_distance_reading
+	ldr r0, [r0] 						// gets the value of current_distance_reading
+	ldr r1, =0xd0000060 				// DIV_UDIVIDEND
+	str r0, [r1]						// store 10 in the dividend
+	ldr r1, =0xd0000064 				// DIV_UDIVISOR
+	movs r2, #10 						 //store immediate value 10 in r2
+	str r2, [r1]  						//store 10 as divisor
+	bl wait_8_cycles
+	ldr r0, =0xd0000070 				//DIV_QUOTIENT
+	ldr r0, [r0] 						//get the value at quotient address
+	ldr r1, =0xd0000074					// DIV_REMAINDER
+	ldr r1, [r1]						//get the value of the remainder
+	ldr r2, =digit1                     //get the address of digit1
+	ldr r3, =digit2                     //get the address of digit2
+	str r0, [r2]                        // store quotient result in digit1
+	str r1, [r3]                        // store remainder result in digit2
+	//r0 holds parameter for disp1
+	//r1 holds parameter for disp2
 	bl find_digit_disp1
+	bl find_digit_disp2
+	b finish
 
-finish:
-	pop {r0-r4}
-	bx lr
 
-// use a for loop to find the appropriate bit mask to turn on the number in the parameter
+// use a for loop to find the right bit mask to turn on the number in the parameter
 find_digit_disp1:
 	push {r2, r3, r4, r5, lr}
 	movs r2, #0
 	ldr r3, =mapping_table_disp1
+	loop_condition2:
+		cmp r2, #10 //10 digits to check
+		bge done2
+		cmp r0, r2 //check if digit is equal to current loop index
+		bne next2
+		lsls r5, r2, #2
+		ldr r4, [r3, r5] // get the digit based on what loop index is
+		ldr r4, [r4]
+		b found_digit1
+		next2:
+			adds r2, r2, #1
+			b loop_condition2
+	done2:
+		pop {r2, r3, r4, r5, pc}
+		bx lr           
+
+//parameter is r4 from find_digit_disp2
+found_digit1:
+	ldr r3, =0xd0000018
+	str r4, [r3]
+	pop {r2, r3, r4, r5, pc}
+	bx lr
+
+// use a for loop to find the right bit mask to turn on the number in the parameter
+find_digit_disp2:
+	push {r2, r3, r4, r5, lr}
+	movs r2, #0
+	ldr r3, =mapping_table_disp2
 	loop_condition:
 		cmp r2, #10 //10 digits to check
-		bge loop_end
+		bge done
 		cmp r1, r2 //check if digit is equal to current loop index
 		bne next
-		ldr r4, [r3, r2] // get the digit based on what loop index is
+		lsls r5, r2, #2
+		ldr r4, [r3, r5] // get the digit based on what loop index is
 		ldr r4, [r4]
-		beq found_digit
+		b found_digit2
 		next:
 			adds r2, r2, #1
+			b loop_condition
 	done:
 		pop {r2, r3, r4, r5, pc}
 		bx lr           
 
 //parameter is r4 from find_digit_disp1
-found_digit:
+found_digit2:
 	ldr r3, =0xd0000018
 	str r4, [r3]
-	b done
+	pop {r2, r3, r4, r5, pc}
+	bx lr
 
 
-delay_50_ms:
+delay_200_ms:
 	push {r0, r1, r2, r3}
 	ldr r1, =0x40054028 // timerawl
-	ldr	r0, =#50000          		// delay for 1 second
+	ldr	r0, =#200000          		// delay for 1 second
 	ldr r2, [r1, #0]
 	
 delay_loop2:
@@ -449,6 +497,13 @@ echo_found:
 	
 .thumb_func
 io_irq_bank0_handler:
+	//check if pulse_active is true, if not then ignore the interrupt
+	ldr r0, =pulse_active
+	ldr r0, [r0]
+	cmp r0, #1
+	bne clear_irq
+
+
 	push {r4, lr}
 	ldr r0, =0x40054028 //timerawl
 	ldr r1, =elapsed_time 
@@ -460,8 +515,10 @@ io_irq_bank0_handler:
 	ldr r0, =pulse_active
 	movs r1, #0
 	str r1, [r0]
+	b clear_irq
 
-	// clear echo interrupt
+clear_irq:
+// clear echo interrupt
 	ldr     r0, =0x40014000         // IO_BANK0
     ldr     r1, =0x0f0	// INTR0 (raw interrupt)
     add     r0, r1
@@ -474,8 +531,17 @@ io_irq_bank0_handler:
 	//bl show_digits
 	pop {r4, pc}
 
-
-
+wait_8_cycles:
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	bx lr
 
 
 	//////////////////////
