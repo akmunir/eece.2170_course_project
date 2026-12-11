@@ -127,6 +127,10 @@ _vector_table_start:
 	.word default_handler     /* IRQ 24: I2C1_IRQ */
 	.word default_handler     /* IRQ 25: RTC_IRQ */
 
+	/*
+	Vector table taken from HW6 template code
+	 */
+
 
     .global project
 
@@ -144,36 +148,40 @@ project:
 	ldr	r1, =_vector_table_start
 	str	r1, [r2]
 	
+	/*
+	Taken from HW6 template
+	 */
+
 // GPIO ctrl definitions for seven segment display 1
-	.equ GPIO_15_CTRL, 0x4001407c 	// E
-	.equ GPIO_14_CTRL, 0x40014074 	// D
-	.equ GPIO_13_CTRL, 0x4001406c 	// C
-	.equ GPIO_16_CTRL, 0x40014084  	// B
-	.equ GPIO_17_CTRL, 0x4001408c 	// A
-	.equ GPIO_18_CTRL, 0x40014094 	// F
-	.equ GPIO_19_CTRL, 0x4001409c 	// G
+	.equ GPIO_15_CTRL, 0x4001407c 	// segment E
+	.equ GPIO_14_CTRL, 0x40014074 	// segment D
+	.equ GPIO_13_CTRL, 0x4001406c 	// segment C
+	.equ GPIO_16_CTRL, 0x40014084  	// segment B
+	.equ GPIO_17_CTRL, 0x4001408c 	// segment A
+	.equ GPIO_18_CTRL, 0x40014094 	// segment F
+	.equ GPIO_19_CTRL, 0x4001409c 	// segment G
 
 // GPIO ctrl definitions for seven segment display 1
 
-	.equ GPIO_12_CTRL, 0x40014064 	// E
-	.equ GPIO_11_CTRL, 0x4001405c 	// D
-	.equ GPIO_10_CTRL, 0x40014054 	// C
-	.equ GPIO_20_CTRL, 0x400140a4  	// B
-	.equ GPIO_21_CTRL, 0x400140ac 	// A
-	.equ GPIO_22_CTRL, 0x400140b4 	// F
-	.equ GPIO_26_CTRL, 0x400140d4 	// G
+	.equ GPIO_12_CTRL, 0x40014064 	// segment E
+	.equ GPIO_11_CTRL, 0x4001405c 	// segment D
+	.equ GPIO_10_CTRL, 0x40014054 	// segment C
+	.equ GPIO_20_CTRL, 0x400140a4  	// segment B
+	.equ GPIO_21_CTRL, 0x400140ac 	// segment A
+	.equ GPIO_22_CTRL, 0x400140b4 	// segment F
+	.equ GPIO_26_CTRL, 0x400140d4 	// segment G
 
 // gpio ctrl definitions for hc-sr04 
-	.equ GPIO_2_CTRL, 0x40014014 //echo
-	.equ GPIO_9_CTRL, 0x4001404c //trig
+	.equ GPIO_2_CTRL, 0x40014014 // echo pin
+	.equ GPIO_9_CTRL, 0x4001404c // trig pin
 
 // gpio ctrl definition for piezo buzzer
 	.equ GPIO_8_CTRL, 0x40014044
 
-//set to SIO and enable output
+//set all pins to SIO and enable output
 
 	ldr r0, =GPIO_15_CTRL
-	movs r1, #5
+	movs r1, #5 	//FUNCSEL SIO for every pin
 	str r1, [r0]
 
 	ldr r0, =GPIO_14_CTRL
@@ -218,57 +226,62 @@ project:
 	ldr r0, =GPIO_9_CTRL
 	str r1, [r0]
 
-	ldr r0, =0xd0000024 //enable trig outout
-
-	movs r2, #1
-	lsls r2, #9
-	str r2, [r0]
-
 	ldr r0, =GPIO_2_CTRL
 	str r1, [r0]
 
 	ldr r0, =GPIO_8_CTRL        
-	movs r1, #5                 // Func5 = SIO
+	movs r1, #5             
 	str r1, [r0]
 
 	ldr r0, =0xd0000024         // GPIO_OE_SET
-	movs r1, #1
-	lsls r1, r1, #8             // GPIO 8 for buzzer
+	movs r1, #1					// GPIO 8 mask for buzzer
+	lsls r1, r1, #8             // GPIO 8 mask for buzzer
 	str r1, [r0]
+
+	ldr r0, =0xd0000024 //GPIO_OE_SET
+	movs r2, #1 		//mask for pin 9 (trig)
+	lsls r2, #9 		// mask for pin 9 
+	str r2, [r0]		// store mask for pin 9 in r0
 
 	//enable all seven segment led outputs
 
-	ldr r0, =digit8Disp1
-	ldr r0, [r0]
-	ldr r1, =digit8Disp2
-	ldr r1, [r1]
-	orrs r0, r0, r1
-	ldr r2, =0xd0000014 //GPIO_OUT_SET
-	str r0, [r2]
-	ldr r2, =0xd0000024
-	str r0, [r2]
+	@ ldr r0, =digit8Disp1
+	@ ldr r0, [r0]
+	@ ldr r1, =digit8Disp2
+	@ ldr r1, [r1]
+	@ orrs r0, r0, r1
+	@ ldr r2, =0xd0000014 //GPIO_OUT_SET
+	@ str r0, [r2]
+	@ ldr r2, =0xd0000024
+	@ str r0, [r2]
 
 
 // clear any stale edge in INTR0, then enable GPIO2_EDGE_LOW in PROC0_INTE0
 	ldr	r0, =0x40014000		// IO_BANK0
 	movs	r1, #1
-	lsls	r1, #10			// GPIO2_EDGE_LOW: bit 10
+	lsls	r1, #10			// GPIO2_EDGE_LOW is bit 10
 	ldr	r2, =0x0f0		// INTR0 (WC)
 	str	r1, [r0, r2]
 	ldr	r2, =0x100		// PROC0_INTE0
 	str	r1, [r0, r2]
 
-// enable IRQ13 (clear pending then set enable)
+	/* 
+		Taken from HW6 Template code
+	 */
+	// enable IRQ13 (clear then set)
 	movs	r0, #1			// IO_IRQ_BANK0 is IRQ13 (bit 13)
 	lsls	r0, #13
 	ldr	r2, =0xe0000000		// PPB_BASE
-	ldr	r1, =0xe280		// NVIC_ICPR
+	ldr	r1, =0xe280		// NVIC_ICPR (Interrupt Clear-Pending Register)
 	add	r1, r2
-	str	r0, [r1]
-	ldr	r1, =0xe100		// NVIC_ISER
+	str	r0, [r1]		//clear
+	ldr	r1, =0xe100		// NVIC_ISER (Interrupt Set-Enable Register)
 	add	r1, r2
-	str	r0, [r1]
+	str	r0, [r1]		//enable
 
+	/* 
+		Taken from HW6 Template code
+	 */
 
 //looping branch to continously sample the ultrasonic sensor, calculate distance,
 // display current distance reading and sound the buzzer conditionally
@@ -291,19 +304,19 @@ main_loop:
 	dont_beep:
 	b main_loop
 
-//sound the buzzer using a 1000 Hz square wave with 50# duty cycle using delay instead of pwm
+//sound the buzzer using a 1000 Hz square wave with 50% duty cycle using delay instead of pwm
 beep:
 	push {r0, r1, r2, r3, r4, r5, lr}
 	ldr r4, =0xd000001c         // GPIO_OUT_XOR 
-	movs r5, #1
+	movs r5, #1					// mask for bit 8 which the buzzer is connected to
 	lsls r5, r5, #8             // mask for bit 8 which the buzzer is connected to
 	movs r0, #200             // determines how long the beep loop runs for, how long the buzzer is active
 beep_loop:
 	str r5, [r4]                // toggle buzzer
 	bl delay_500_us				// branch to 500 us delay
-	subs r0, r0, #1
-	bne beep_loop
-
+	subs r0, r0, #1				// subtract r0 which is the loop index by 1
+	bne beep_loop				// continue looping until r0 
+	//exit loop
 	ldr r4, =0xd0000018         // GPIO_OUT_CLR 
 	str r5, [r4]				// end with buzzer off
 	pop {r0-r5, pc}
@@ -312,7 +325,7 @@ beep_loop:
 delay_500_us:
 	push {r0, r1, r2, r3}
 	ldr r1, =0x40054028         // timerawl
-	ldr r0, =500             //500 us is 50% percent of period
+	ldr r0, =500             //500 us is 50% percent of period (1000 us)
 	ldr r2, [r1]			// load current time in r2
 delay_500_loop:
 	ldr r3, [r1, #0]
@@ -329,14 +342,17 @@ calculate_distance:
 	ldr r1, [r1]						//load value of elapsed_time in r1
 	ldr r5, =343
 	muls r1, r5
-	ldr r2, =0xd0000060 // divisor 
+	ldr r2, =0xd0000060 // DIV_UDIVIDEND 
 	str r1, [r2]
-	ldr r3, =0xd0000064 // dividend
-	ldr  r4, =20000
+	ldr r3, =0xd0000064 // DIV_UDIVISOR
+	/*
+		// divide by 20000, divide by 2 since echo is round trip and 10000 because 0.0343 cm/us is a float, 
+	*/
+	ldr  r4, =20000		
 	str r4, [r3]
 	// wait 8 clock cycles for division to be performed
 	bl wait_8_cycles
-	ldr r1, =0xd0000070 //quiotient
+	ldr r1, =0xd0000070 //DIV_QUOTIENT
 	ldr r1, [r1]
 	str r1, [r0]
 
